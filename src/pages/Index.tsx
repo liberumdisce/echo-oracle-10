@@ -125,6 +125,12 @@ const Index = () => {
 
   const handleToggleListening = () => {
     console.log('🎤 Toggle listening clicked. Current state:', isListening);
+
+    if (micReady !== 'granted') {
+      // If mic not enabled yet, request it first
+      requestMic();
+      return;
+    }
     
     if (isSpeaking) {
       console.log('🔇 Stopping speech...');
@@ -136,6 +142,7 @@ const Index = () => {
       stopListening();
     } else {
       console.log('▶️ Starting listening...');
+      setConversationState('listening');
       startListening();
     }
   };
