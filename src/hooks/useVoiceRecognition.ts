@@ -10,6 +10,9 @@ export const useVoiceRecognition = ({ onTranscript }: UseVoiceRecognitionProps) 
   const recognitionRef = useRef<any>(null);
   const timeoutRef = useRef<NodeJS.Timeout>();
   const shouldListenRef = useRef(false);
+  const silenceTimerRef = useRef<NodeJS.Timeout>();
+  const startTimeRef = useRef<number>(0);
+  const lastSpeechTimeRef = useRef<number>(0);
 
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -29,13 +32,8 @@ export const useVoiceRecognition = ({ onTranscript }: UseVoiceRecognitionProps) 
     recognition.onstart = () => {
       console.log('Speech recognition started');
       setIsListening(true);
-      // Safety timeout: stop if nothing happens for 15s
-      timeoutRef.current = setTimeout(() => {
-        console.log('No speech detected (timeout), stopping...');
-        shouldListenRef.current = false;
-        recognition.stop();
-        toast.info('No speech detected. Please try again.');
-      }, 15000);
+      startTimeRef.current = Date.now();
+      lastSpeechTimeRef.current = Date.now();
     };
 
     recognition.onresult = (event: any) => {
@@ -43,19 +41,39 @@ export const useVoiceRecognition = ({ onTranscript }: UseVoiceRecognitionProps) 
       const transcript = result[0].transcript;
       console.log(result.isFinal ? 'Final transcript:' : 'Interim transcript:', transcript);
 
+      // Update last speech time
+      lastSpeechTimeRef.current = Date.now();
+      
+      // Clear any existing silence timer
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+      }
+
       if (result.isFinal) {
-        // Got final result -> stop auto-restart
-        shouldListenRef.current = false;
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        onTranscript(transcript);
-        // Stop after final utterance
-        try { recognition.stop(); } catch {}
+        console.log('Final transcript received:', transcript);
+        const elapsedTime = Date.now() - startTimeRef.current;
+        
+        // Start silence detection timer (3-4 seconds)
+        silenceTimerRef.current = setTimeout(() => {
+          const timeSinceLastSpeech = Date.now() - lastSpeechTimeRef.current;
+          const totalElapsed = Date.now() - startTimeRef.current;
+          
+          console.log(`Silence detected. Time since last speech: ${timeSinceLastSpeech}ms, Total elapsed: ${totalElapsed}ms`);
+          
+          // Only stop if minimum 15 seconds have passed OR if silence is longer than 4 seconds
+          if (totalElapsed >= 15000 || timeSinceLastSpeech >= 4000) {
+            shouldListenRef.current = false;
+            onTranscript(transcript);
+            try { recognition.stop(); } catch {}
+          }
+        }, 3500); // 3.5 seconds of silence
       }
     };
 
     recognition.onerror = (event: any) => {
       console.error('Speech recognition error:', event.error);
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
 
       if (event.error === 'not-allowed' || event.error === 'permission-denied') {
         toast.error('Microphone access denied. Please enable it in your browser settings.');
@@ -72,6 +90,7 @@ export const useVoiceRecognition = ({ onTranscript }: UseVoiceRecognitionProps) 
     recognition.onend = () => {
       console.log('Speech recognition ended');
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       setIsListening(false);
 
       // Auto-restart if user still wants to listen (prevents instant-off behavior)
@@ -91,6 +110,7 @@ export const useVoiceRecognition = ({ onTranscript }: UseVoiceRecognitionProps) 
 
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       if (recognitionRef.current) {
         try { recognitionRef.current.abort(); } catch {}
       }
@@ -142,6 +162,7 @@ export const useVoiceRecognition = ({ onTranscript }: UseVoiceRecognitionProps) 
   const stopListening = useCallback(() => {
     console.log('stopListening called');
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     shouldListenRef.current = false;
     if (recognitionRef.current) {
       try { recognitionRef.current.stop(); } catch {}
