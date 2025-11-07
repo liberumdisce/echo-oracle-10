@@ -3,6 +3,7 @@ import { VoiceWidget } from '@/components/VoiceWidget';
 import { TranscriptDisplay } from '@/components/TranscriptDisplay';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { HistoricalFigures } from '@/components/HistoricalFigures';
+import { DebugPanel } from '@/components/DebugPanel';
 import { useVoiceRecognition } from '@/hooks/useVoiceRecognition';
 import { useTextToSpeech } from '@/hooks/useTextToSpeech';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,14 @@ const Index = () => {
   const { speak, stopSpeaking, isSpeaking } = useTextToSpeech();
 
   const handleTranscript = async (transcript: string) => {
-    console.log('User said:', transcript);
+    console.log('📝 User said:', transcript);
+    
+    if (!transcript || transcript.trim().length === 0) {
+      console.warn('Empty transcript received');
+      toast.info('No speech detected. Please try again.');
+      setConversationState('idle');
+      return;
+    }
     
     // Add user message
     const userMessage: Message = { role: 'user', content: transcript };
@@ -34,8 +42,11 @@ const Index = () => {
     
     // Set thinking state
     setConversationState('thinking');
+    console.log('🤔 Thinking...');
 
     try {
+      console.log('📡 Calling AI with', messages.length + 1, 'messages');
+      
       // Call AI chat function
       const { data, error } = await supabase.functions.invoke('voice-chat', {
         body: { 
@@ -43,23 +54,35 @@ const Index = () => {
         }
       });
 
-      if (error) throw error;
+      console.log('📡 AI response received:', { data, error });
+
+      if (error) {
+        console.error('❌ AI Error:', error);
+        throw error;
+      }
+
+      if (!data || !data.response) {
+        throw new Error('No response from AI');
+      }
 
       const assistantMessage: Message = {
         role: 'assistant',
         content: data.response
       };
 
+      console.log('🤖 Assistant says:', data.response);
       setMessages(prev => [...prev, assistantMessage]);
       setLastAssistantMessage(data.response);
       
       // Speak the response
       setConversationState('speaking');
+      console.log('🔊 Speaking response...');
       speak(data.response);
       
     } catch (error: any) {
-      console.error('Chat error:', error);
-      toast.error(error.message || 'Failed to get response. Please try again.');
+      console.error('❌ Chat error:', error);
+      const errorMessage = error.message || 'Failed to get response. Please try again.';
+      toast.error(errorMessage);
       setConversationState('idle');
     }
   };
@@ -83,9 +106,18 @@ const Index = () => {
   }, [isSpeaking, conversationState]);
 
   const handleToggleListening = () => {
+    console.log('🎤 Toggle listening clicked. Current state:', isListening);
+    
+    if (isSpeaking) {
+      console.log('🔇 Stopping speech...');
+      stopSpeaking();
+    }
+    
     if (isListening) {
+      console.log('🛑 Stopping listening...');
       stopListening();
     } else {
+      console.log('▶️ Starting listening...');
       startListening();
     }
   };
@@ -107,6 +139,14 @@ const Index = () => {
   return (
     <div className={`min-h-screen flex flex-col items-center justify-center p-4 ${currentTheme}`}>
       <HistoricalFigures />
+      
+      {/* Debug Panel */}
+      <DebugPanel 
+        isListening={isListening}
+        isSpeaking={isSpeaking}
+        conversationState={conversationState}
+        messageCount={messages.length}
+      />
       
       {/* Header */}
       <div className="absolute top-4 right-4 flex gap-2">

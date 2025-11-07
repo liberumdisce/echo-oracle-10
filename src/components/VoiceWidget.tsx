@@ -24,14 +24,16 @@ export const VoiceWidget = ({ state, onToggleListening }: VoiceWidgetProps) => {
       {/* Main voice circle */}
       <button
         onClick={onToggleListening}
+        disabled={state === 'thinking'}
         className={cn(
           "relative w-40 h-40 rounded-full flex items-center justify-center",
           "transition-all duration-500 ease-out",
           "border-4 border-primary/50",
-          state === 'idle' && "bg-card hover:bg-primary/10 hover:scale-105",
-          state === 'listening' && "bg-primary/20 glow-effect scale-110",
+          "disabled:opacity-50 disabled:cursor-not-allowed",
+          state === 'idle' && "bg-card hover:bg-primary/10 hover:scale-105 cursor-pointer",
+          state === 'listening' && "bg-primary/20 glow-effect scale-110 cursor-pointer",
           state === 'thinking' && "bg-primary/30 animate-pulse",
-          state === 'speaking' && "bg-primary/40 glow-effect scale-110"
+          state === 'speaking' && "bg-primary/40 glow-effect scale-110 cursor-pointer"
         )}
       >
         {/* Icon */}
