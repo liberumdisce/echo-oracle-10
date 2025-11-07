@@ -1,0 +1,4 @@
+project_id = "ynnptocqfaewnckoxdjf"
+
+[functions.voice-chat]
+verify_jwt = false
