@@ -7,6 +7,8 @@ import { DebugPanel } from '@/components/DebugPanel';
 import { useVoiceRecognition } from '@/hooks/useVoiceRecognition';
 import { useTextToSpeech } from '@/hooks/useTextToSpeech';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -23,8 +25,24 @@ const Index = () => {
   const [currentTheme, setCurrentTheme] = useState('');
   const [conversationState, setConversationState] = useState<ConversationState>('idle');
   const [lastAssistantMessage, setLastAssistantMessage] = useState('');
+  const [micReady, setMicReady] = useState<'unknown' | 'granted' | 'denied'>('unknown');
+  const [textInput, setTextInput] = useState('');
 
   const { speak, stopSpeaking, isSpeaking } = useTextToSpeech();
+
+  const requestMic = async () => {
+    try {
+      console.log('🔐 Requesting microphone permission...');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(t => t.stop());
+      setMicReady('granted');
+      toast.success('Microphone enabled');
+    } catch (e) {
+      console.error('Microphone permission error:', e);
+      setMicReady('denied');
+      toast.error('Please allow microphone access to use voice features.');
+    }
+  };
 
   const handleTranscript = async (transcript: string) => {
     console.log('📝 User said:', transcript);
@@ -148,10 +166,18 @@ const Index = () => {
         messageCount={messages.length}
       />
       
-      {/* Header */}
-      <div className="absolute top-4 right-4 flex gap-2">
-        <ThemeSwitcher onThemeChange={handleThemeChange} currentTheme={currentTheme} />
-      </div>
+{/* Banner + Header */}
+{micReady !== 'granted' && (
+  <div className="absolute top-4 left-1/2 -translate-x-1/2">
+    <Card className="px-4 py-3 bg-card/90 backdrop-blur-lg border-primary/20 flex items-center gap-3">
+      <span className="text-sm text-muted-foreground">Microphone is not enabled.</span>
+      <Button size="sm" onClick={requestMic}>Enable Microphone</Button>
+    </Card>
+  </div>
+)}
+<div className="absolute top-4 right-4 flex gap-2">
+  <ThemeSwitcher onThemeChange={handleThemeChange} currentTheme={currentTheme} />
+</div>
 
       <div className="w-full max-w-7xl mx-auto flex flex-col items-center gap-8">
         {/* Title */}
@@ -177,18 +203,46 @@ const Index = () => {
           />
         </div>
 
-        {/* Control Buttons */}
-        <div className="flex gap-4 animate-fade-in" style={{ animationDelay: '0.6s' }}>
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={handleRepeatLast}
-            disabled={!lastAssistantMessage || isSpeaking}
-            className="bg-card/50 backdrop-blur-lg border-primary/20 hover:bg-card/70"
+        {/* Input + Controls */}
+        <div className="w-full max-w-3xl flex flex-col items-stretch gap-3 animate-fade-in" style={{ animationDelay: '0.6s' }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!textInput.trim()) {
+                toast.info('Type something or use the microphone');
+                return;
+              }
+              handleTranscript(textInput.trim());
+              setTextInput('');
+            }}
+            className="flex gap-2"
           >
-            <RotateCcw className="w-5 h-5 mr-2" />
-            Repeat Last
-          </Button>
+            <Input
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              placeholder="Type your question..."
+              className="bg-card/60 border-primary/20"
+            />
+            <Button
+              type="submit"
+              disabled={conversationState === 'thinking' || conversationState === 'speaking'}
+            >
+              Send
+            </Button>
+          </form>
+
+          <div className="flex gap-4 justify-center">
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={handleRepeatLast}
+              disabled={!lastAssistantMessage || isSpeaking}
+              className="bg-card/50 backdrop-blur-lg border-primary/20 hover:bg-card/70"
+            >
+              <RotateCcw className="w-5 h-5 mr-2" />
+              Repeat Last
+            </Button>
+          </div>
         </div>
       </div>
     </div>
